@@ -38,6 +38,8 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 ## Web app
 
+![](images/website.png)
+
 `app/server.py` (FastAPI) serves `app/static/index.html` and `GET /api/recommend?q=...&platforms=mac&k=10`.
 Requests go through `Searcher.recommend()`:
 
