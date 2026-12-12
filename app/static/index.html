@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What should I play next?</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1b1f24; --muted: #5d6673; --line: #e2e5ea;
+    --accent: #2457c5; --pos: #1d7a46; --neg: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --ink: #e8eaed; --muted: #9aa3ae; --line: #2c323a;
+            --accent: #7aa2ff; --pos: #5cc98a; --neg: #f2817a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--ink); }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  form { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; padding: 12px 14px; font-size: 16px; border: 1px solid var(--line);
+                     border-radius: 8px; background: var(--card); color: var(--ink); }
+  input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  button { padding: 0 18px; font-size: 15px; border: 0; border-radius: 8px;
+           background: var(--accent); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  .opts { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 12px 0 8px;
+          color: var(--muted); font-size: 14px; }
+  .opts label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 20px; }
+  .chip { font-size: 13px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px;
+          background: var(--card); color: var(--ink); cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+  #status { color: var(--muted); margin: 8px 0 14px; min-height: 1.5em; }
+  #status b { color: var(--ink); }
+  .card { display: grid; grid-template-columns: 184px 1fr; gap: 16px; padding: 14px;
+          margin-bottom: 12px; background: var(--card); border: 1px solid var(--line);
+          border-radius: 10px; }
+  .card img { width: 184px; aspect-ratio: 460 / 215; object-fit: cover; border-radius: 6px;
+              background: var(--line); }
+  .title { font-size: 17px; font-weight: 600; text-decoration: none; color: var(--ink); }
+  .title:hover { color: var(--accent); }
+  .rank { color: var(--muted); font-weight: 400; margin-right: 6px; }
+  .meta { color: var(--muted); font-size: 13px; margin: 2px 0 6px; }
+  .meta .pos { color: var(--pos); } .meta .neg { color: var(--neg); }
+  .desc { margin: 0 0 8px; font-size: 14px; }
+  blockquote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line);
+               font-size: 13px; color: var(--muted); }
+  blockquote.pos { border-left-color: var(--pos); } blockquote.neg { border-left-color: var(--neg); }
+  .aspects { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; }
+  .aspect { font-size: 13px; }
+  .aspect .tag { display: inline-block; min-width: 150px; font-weight: 600; }
+  .aspect .pct.pos { color: var(--pos); } .aspect .pct.neg { color: var(--neg); }
+  .aspect .ex { color: var(--muted); font-style: italic; }
+  .toggle { margin-left: auto; }
+  @media (max-width: 560px) { .card { grid-template-columns: 1fr; } .card img { width: 100%; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>What should I play next?</h1>
+  <p class="sub">Describe what you're in the mood for, or name games you've enjoyed.</p>
+
+  <form id="f">
+    <input id="q" type="text" autocomplete="off" autofocus
+           placeholder="e.g. I've played Skyrim, what should I play next?">
+    <button id="go" type="submit">Recommend</button>
+  </form>
+
+  <div class="opts">
+    <span>I play on:</span>
+    <label><input type="checkbox" name="pf" value="windows"> Windows</label>
+    <label><input type="checkbox" name="pf" value="mac"> Mac</label>
+    <label><input type="checkbox" name="pf" value="linux"> Linux</label>
+    <label class="toggle" title="Re-rank by what reviews say about the aspects you ask for">
+      <input type="checkbox" id="useAspects" checked> Use review sentiment</label>
+  </div>
+  <div class="examples" id="examples"></div>
+
+  <div id="status"></div>
+  <div id="results"></div>
+</main>
+
+<script>
+const EXAMPLES = [
+  "I've played Skyrim, what should I play next?",
+  "games like Hollow Knight",
+  "relaxing farming game with a good story",
+  "hard roguelike deckbuilder",
+  "I loved Factorio",
+  "couch co-op for two players",
+  "open world RPG with great combat and a good story",
+  "beautiful game with an amazing soundtrack",
+  "like Hades but with a better story",
+];
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;   // textContent: never inject HTML from data
+  return e;
+};
+
+for (const ex of EXAMPLES) {
+  const c = el("button", "chip", ex);
+  c.type = "button";
+  c.onclick = () => { $("q").value = ex; run(); };
+  $("examples").append(c);
+}
+$("f").onsubmit = (e) => { e.preventDefault(); run(); };
+
+const PF_NAMES = { windows: "Windows", mac: "Mac", linux: "Linux" };
+
+async function run() {
+  const q = $("q").value.trim();
+  if (!q) return;
+  const params = new URLSearchParams({ q, k: 10, aspects: $("useAspects").checked });
+  document.querySelectorAll("input[name=pf]:checked").forEach((c) => params.append("platforms", c.value));
+  $("go").disabled = true;
+  $("status").textContent = "Searching…";
+  $("results").replaceChildren();
+  try {
+    const r = await fetch("/api/recommend?" + params);
+    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    render(await r.json());
+  } catch (err) {
+    $("status").textContent = "Something went wrong: " + err.message;
+  } finally {
+    $("go").disabled = false;
+  }
+}
+
+function render(data) {
+  const s = $("status");
+  s.replaceChildren();
+  if (data.similar_to.length) {
+    s.append("Games similar to ");
+    data.similar_to.forEach((n, i) => { if (i) s.append(" + "); s.append(el("b", null, n)); });
+    if (data.text) { s.append(", matching “"); s.append(el("b", null, data.text)); s.append("”"); }
+  } else {
+    s.append("Results for “"); s.append(el("b", null, data.text)); s.append("”");
+  }
+  if (data.aspects.length && $("useAspects").checked) {
+    s.append(" · weighting reviews of ");
+    data.aspects.forEach((a, i) => { if (i) s.append(", "); s.append(el("b", null, a.label.toLowerCase())); });
+  }
+  if (data.platforms.length) s.append(" · on " + data.platforms.map((p) => PF_NAMES[p]).join(" or "));
+  if (!data.results.length) { s.append(" — no matches."); return; }
+
+  data.results.forEach((g, i) => $("results").append(card(g, i + 1)));
+}
+
+function card(g, rank) {
+  const c = el("article", "card");
+  const img = el("img");
+  img.src = g.image || ""; img.alt = ""; img.loading = "lazy";
+  img.onerror = () => { img.style.visibility = "hidden"; };
+  c.append(img);
+
+  const body = el("div");
+  const a = el("a", "title");
+  a.href = g.url; a.target = "_blank"; a.rel = "noopener";
+  a.append(el("span", "rank", rank + "."), g.name);
+  body.append(a);
+
+  const meta = el("div", "meta");
+  const parts = [];
+  if (g.genres.length) parts.push(g.genres.join(", "));
+  if (g.release_date) parts.push(g.release_date.slice(0, 4));
+  if (g.price) parts.push(g.price);
+  parts.push(g.platforms.map((p) => PF_NAMES[p]).join(" / "));
+  meta.append(parts.join(" · ") + " · ");
+  if (g.positive_pct != null) {
+    meta.append(el("span", g.positive_pct >= 70 ? "pos" : g.positive_pct < 40 ? "neg" : "",
+                   `${g.positive_pct}% positive`));
+    meta.append(` of ${g.n_reviews} sampled reviews`);
+  }
+  if (g.steam_reviews != null) meta.append(` · ${g.steam_reviews.toLocaleString()} Steam reviews`);
+  body.append(meta);
+
+  if (g.description) body.append(el("p", "desc", g.description));
+  if (g.aspects && g.aspects.length) {
+    const box = el("div", "aspects");
+    for (const a of g.aspects) {
+      const row = el("div", "aspect");
+      row.append(el("span", "tag", a.label));
+      if (a.positive_pct != null) {
+        const cls = a.positive_pct >= 70 ? "pos" : a.positive_pct < 40 ? "neg" : "";
+        row.append(el("span", "pct " + cls, `${a.positive_pct}% positive`));
+      } else {
+        row.append(el("span", "pct", "mixed"));
+      }
+      row.append(` · ${a.n} review${a.n === 1 ? "" : "s"}`);
+      if (a.example) { row.append(" · "); row.append(el("span", "ex", "“" + a.example + "”")); }
+      box.append(row);
+    }
+    body.append(box);
+  }
+  if (g.review) {
+    const q = el("blockquote", g.review.positive ? "pos" : "neg",
+                 (g.review.positive ? "👍 " : "👎 ") + g.review.text);
+    body.append(q);
+  }
+  c.append(body);
+  return c;
+}
+</script>
+</body>
+</html>
